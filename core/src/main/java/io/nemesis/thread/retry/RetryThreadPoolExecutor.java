@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.slf4j.Logger;
 
@@ -115,7 +114,7 @@ public class RetryThreadPoolExecutor<T> extends ThreadPoolExecutor {
   }
 
   /** Main method to execute the tasks. */
-  public void executeTasks() throws Exception {
+  public void executeTasks() throws ExecutionException {
     logger.info("Starting execution of retryable tasks");
     try {
       // Start the timer for metrics
@@ -161,7 +160,8 @@ public class RetryThreadPoolExecutor<T> extends ThreadPoolExecutor {
       Thread.currentThread().interrupt();
     } catch (Exception e) {
       logger.error("Error occurred while executing tasks for RetryThreadPoolExecutor", e);
-      throw new ExecutionException(e);
+      throw new ExecutionException(
+          "Error occurred while executing tasks for RetryThreadPoolExecutor", e);
     } finally {
       // Stop the timer for metrics
       long timeTaken = metricsManager.stopTimer();
@@ -209,7 +209,8 @@ public class RetryThreadPoolExecutor<T> extends ThreadPoolExecutor {
       Thread.sleep(config.getWaitTimeForTaskExecutionInMillis());
     } catch (InterruptedException e) {
       logger.error("Error occurred while waiting for tasks to complete", e);
-      throw e;
+      Thread.currentThread().interrupt();
+      throw new InterruptedException("Interrupted while waiting for tasks to complete");
     }
   }
 
@@ -304,7 +305,7 @@ public class RetryThreadPoolExecutor<T> extends ThreadPoolExecutor {
     return this.tasksStates.entrySet().stream()
         .filter(entry -> cb.test(entry.getValue()))
         .map(Map.Entry::getKey)
-        .collect(Collectors.toList());
+        .toList();
   }
 
   /** Compute task exceptions and store them in taskExceptions map for logging */
@@ -340,8 +341,8 @@ public class RetryThreadPoolExecutor<T> extends ThreadPoolExecutor {
     for (String taskName : completedTasks) {
       try {
         Object result = this.namedFutureTaskMap.get(taskName).get();
-        if (result instanceof List) {
-          this.resultSet.addAll((List<T>) result);
+        if (result instanceof List r) {
+          this.resultSet.addAll(r);
         } else {
           this.resultSet.add((T) result);
         }
