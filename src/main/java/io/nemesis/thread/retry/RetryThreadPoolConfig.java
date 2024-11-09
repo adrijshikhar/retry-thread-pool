@@ -209,7 +209,7 @@ public class RetryThreadPoolConfig {
           this.runTimeOutInMillis);
     }
 
-    @java.lang.Override
+    @Override
     public java.lang.String toString() {
       return "RetryThreadPoolConfig.RetryThreadPoolConfigBuilder(integrationId="
           + this.integrationId
@@ -300,7 +300,7 @@ public class RetryThreadPoolConfig {
     this.runTimeOutInMillis = runTimeOutInMillis;
   }
 
-  @java.lang.Override
+  @Override
   public int hashCode() {
     final int PRIME = 59;
     int result = 1;
@@ -330,7 +330,7 @@ public class RetryThreadPoolConfig {
     return result;
   }
 
-  @java.lang.Override
+  @Override
   public java.lang.String toString() {
     return "RetryThreadPoolConfig(integrationId="
         + this.getIntegrationId()
