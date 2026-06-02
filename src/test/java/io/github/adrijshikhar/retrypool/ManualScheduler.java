@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Delayed;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +26,9 @@ final class ManualScheduler implements ScheduledExecutorService {
 
   /** Runs the oldest scheduled entry, unless its future was cancelled. */
   void runNext() {
+    if (queue.isEmpty()) {
+      throw new IllegalStateException("ManualScheduler queue is empty — no task was scheduled");
+    }
     Scheduled s = queue.removeFirst();
     if (!s.future().isCancelled()) {
       s.command().run();
@@ -38,7 +42,7 @@ final class ManualScheduler implements ScheduledExecutorService {
   @Override
   public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
     if (shutdown) {
-      throw new java.util.concurrent.RejectedExecutionException("scheduler shut down");
+      throw new RejectedExecutionException("scheduler shut down");
     }
     lastDelay = Duration.ofNanos(unit.toNanos(delay));
     ScheduledTask<Void> future = new ScheduledTask<>(command);
@@ -89,7 +93,9 @@ final class ManualScheduler implements ScheduledExecutorService {
   @Override
   public List<Runnable> shutdownNow() {
     shutdown = true;
-    return List.of();
+    List<Runnable> pending = queue.stream().map(Scheduled::command).toList();
+    queue.clear();
+    return pending;
   }
 
   @Override
@@ -109,6 +115,9 @@ final class ManualScheduler implements ScheduledExecutorService {
 
   @Override
   public void execute(Runnable command) {
+    if (shutdown) {
+      throw new RejectedExecutionException("scheduler shut down");
+    }
     command.run();
   }
 

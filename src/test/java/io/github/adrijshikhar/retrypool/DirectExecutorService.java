@@ -12,6 +12,9 @@ final class DirectExecutorService extends AbstractExecutorService {
 
   @Override
   public void execute(Runnable command) {
+    if (shutdown) {
+      throw new RejectedExecutionException("executor shut down");
+    }
     if (rejectNext) {
       rejectNext = false;
       throw new RejectedExecutionException("rejected by test");

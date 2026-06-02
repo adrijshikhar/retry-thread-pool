@@ -11,7 +11,8 @@ import java.time.Duration;
  * @param nextDelay delay before the next retry; null except in {@code onRetry}
  * @param attemptDuration wall-clock duration of the attempt that just finished; null in events not
  *     tied to a finished attempt
- * @param failure the attempt's failure; null in {@code onSuccess}
+ * @param failure the attempt's failure; null in {@code onSuccess}; the reference is not copied —
+ *     listeners must not mutate it
  */
 public record TaskEvent(
     String taskName,
