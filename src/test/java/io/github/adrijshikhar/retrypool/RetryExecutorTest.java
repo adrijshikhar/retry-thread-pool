@@ -303,4 +303,39 @@ class RetryExecutorTest {
     assertFalse(work.isShutdown());
     assertTrue(scheduler.isShutdown()); // scheduler always owned
   }
+
+  // --- cancellation ---
+
+  @Test
+  void cancelBeforeScheduledRetryPreventsFurtherAttempts() {
+    var ex = executor(retries(3));
+    AtomicInteger calls = new AtomicInteger();
+    var f =
+        ex.submit(
+            "t",
+            () -> {
+              calls.incrementAndGet();
+              throw new RuntimeException("flaky");
+            });
+    assertEquals(1, calls.get());
+    assertTrue(f.cancel(true));
+    scheduler.runNext(); // fire the scheduled retry — must be a no-op
+    assertEquals(1, calls.get());
+    assertTrue(f.isCancelled());
+  }
+
+  @Test
+  void cancelledTaskFiresNoExhaustedEvent() {
+    var listener = new RecordingListener();
+    var ex = new RetryExecutor(work, scheduler, retries(1), listener, false);
+    var f =
+        ex.submit(
+            "t",
+            () -> {
+              throw new RuntimeException("flaky");
+            });
+    f.cancel(true);
+    scheduler.runNext();
+    assertEquals(java.util.List.of("retry:t:attempt=1:delay=PT0.05S"), listener.events);
+  }
 }
