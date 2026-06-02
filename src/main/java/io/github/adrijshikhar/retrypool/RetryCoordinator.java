@@ -114,9 +114,11 @@ final class RetryCoordinator {
       if (settled.compareAndSet(false, true)) {
         task.cancelWatchdog();
         Duration duration = elapsed(startNanos);
+        // Record stats before completing the future: a thread blocked on future.get() must observe
+        // the updated counters the moment it wakes, otherwise stats() can lag a completed task.
         stats.totalExecutionMillis.add(duration.toMillis());
-        task.future().complete(result);
         stats.succeeded.increment();
+        task.future().complete(result);
         logger.debug("task '{}' succeeded on attempt {}", task.name(), task.executions());
         notifyListener(
             listener::onSuccess,
