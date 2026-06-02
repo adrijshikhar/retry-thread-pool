@@ -1,0 +1,73 @@
+package io.github.adrijshikhar.retrypool;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledFuture;
+
+/**
+ * Per-task mutable state. The executions counter is only touched from attempt-handling code, which
+ * runs for one attempt at a time per task.
+ */
+final class RetryTask<T> {
+  private final String name;
+  private final Callable<T> callable;
+  private final RetryPolicy policy;
+  private final CompletableFuture<T> future = new CompletableFuture<>();
+  private int executions;
+  private volatile Future<?> currentAttempt;
+  private volatile ScheduledFuture<?> watchdog;
+
+  RetryTask(String name, Callable<T> callable, RetryPolicy policy) {
+    this.name = name;
+    this.callable = callable;
+    this.policy = policy;
+  }
+
+  String name() {
+    return name;
+  }
+
+  Callable<T> callable() {
+    return callable;
+  }
+
+  RetryPolicy policy() {
+    return policy;
+  }
+
+  CompletableFuture<T> future() {
+    return future;
+  }
+
+  /** Executions performed so far (incremented at attempt start). */
+  int executions() {
+    return executions;
+  }
+
+  void markExecutionStarted() {
+    executions++;
+  }
+
+  void setCurrentAttempt(Future<?> attempt) {
+    this.currentAttempt = attempt;
+  }
+
+  void cancelCurrentAttempt() {
+    Future<?> attempt = currentAttempt;
+    if (attempt != null) {
+      attempt.cancel(true);
+    }
+  }
+
+  void setWatchdog(ScheduledFuture<?> watchdog) {
+    this.watchdog = watchdog;
+  }
+
+  void cancelWatchdog() {
+    ScheduledFuture<?> w = watchdog;
+    if (w != null) {
+      w.cancel(false);
+    }
+  }
+}

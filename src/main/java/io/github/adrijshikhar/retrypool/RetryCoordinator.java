@@ -1,0 +1,185 @@
+package io.github.adrijshikhar.retrypool;
+
+import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The retry engine: runs attempts on the work executor, classifies outcomes, schedules retries and
+ * timeout watchdogs on the shared scheduler. The scheduler never runs user code — it only
+ * re-submits to the work executor and fires timeout cancellations.
+ */
+final class RetryCoordinator {
+  private static final Logger logger = LoggerFactory.getLogger(RetryCoordinator.class);
+
+  private final ExecutorService workExecutor;
+  private final ScheduledExecutorService scheduler;
+  private final RetryListener listener;
+  private final StatsRecorder stats;
+
+  RetryCoordinator(
+      ExecutorService workExecutor,
+      ScheduledExecutorService scheduler,
+      RetryListener listener,
+      StatsRecorder stats) {
+    this.workExecutor = workExecutor;
+    this.scheduler = scheduler;
+    this.listener = listener;
+    this.stats = stats;
+  }
+
+  <T> void execute(RetryTask<T> task) {
+    if (task.future().isCancelled()) {
+      return;
+    }
+    AtomicBoolean settled = new AtomicBoolean();
+    Future<?> attempt;
+    try {
+      attempt = workExecutor.submit(() -> runAttempt(task, settled));
+    } catch (RejectedExecutionException e) {
+      stats.rejected.increment();
+      task.future().completeExceptionally(e);
+      return;
+    }
+    task.setCurrentAttempt(attempt);
+    task.policy()
+        .attemptTimeout()
+        .ifPresent(timeout -> scheduleWatchdog(task, settled, attempt, timeout));
+  }
+
+  private <T> void scheduleWatchdog(
+      RetryTask<T> task, AtomicBoolean settled, Future<?> attempt, Duration timeout) {
+    ScheduledFuture<?> watchdog =
+        scheduler.schedule(
+            () -> {
+              if (settled.compareAndSet(false, true)) {
+                attempt.cancel(true);
+                stats.timedOut.increment();
+                logger.debug(
+                    "task '{}' attempt {} timed out after {}",
+                    task.name(),
+                    task.executions(),
+                    timeout);
+                handleFailure(
+                    task,
+                    new TaskTimeoutException(
+                        "attempt "
+                            + task.executions()
+                            + " of task '"
+                            + task.name()
+                            + "' timed out after "
+                            + timeout),
+                    timeout);
+              }
+            },
+            timeout.toMillis(),
+            TimeUnit.MILLISECONDS);
+    task.setWatchdog(watchdog);
+  }
+
+  private <T> void runAttempt(RetryTask<T> task, AtomicBoolean settled) {
+    task.markExecutionStarted();
+    long startNanos = System.nanoTime();
+    try {
+      T result = task.callable().call();
+      if (settled.compareAndSet(false, true)) {
+        task.cancelWatchdog();
+        Duration duration = elapsed(startNanos);
+        stats.totalExecutionMillis.add(duration.toMillis());
+        task.future().complete(result);
+        stats.succeeded.increment();
+        logger.debug("task '{}' succeeded on attempt {}", task.name(), task.executions());
+        notifyListener(
+            listener::onSuccess,
+            new TaskEvent(
+                task.name(), task.executions(), task.policy().maxRetries(), null, duration, null));
+      }
+    } catch (Throwable t) {
+      if (t instanceof InterruptedException) {
+        Thread.currentThread().interrupt();
+      }
+      if (settled.compareAndSet(false, true)) {
+        task.cancelWatchdog();
+        Duration duration = elapsed(startNanos);
+        stats.totalExecutionMillis.add(duration.toMillis());
+        handleFailure(task, t, duration);
+      }
+    }
+  }
+
+  private <T> void handleFailure(RetryTask<T> task, Throwable failure, Duration attemptDuration) {
+    if (task.future().isCancelled()) {
+      return;
+    }
+    RetryPolicy policy = task.policy();
+    boolean retryable = policy.decide(failure) == RetryPolicy.FailureDecision.RETRY;
+    int retriesSoFar = task.executions() - 1;
+
+    if (retryable && retriesSoFar < policy.maxRetries()) {
+      int retryNumber = retriesSoFar + 1;
+      Duration delay = policy.backoff().delayFor(retryNumber);
+      stats.retriesScheduled.increment();
+      logger.debug(
+          "task '{}' attempt {} failed ({}); retry {} of {} in {}",
+          task.name(),
+          task.executions(),
+          failure,
+          retryNumber,
+          policy.maxRetries(),
+          delay);
+      notifyListener(
+          listener::onRetry,
+          new TaskEvent(
+              task.name(),
+              task.executions(),
+              policy.maxRetries(),
+              delay,
+              attemptDuration,
+              failure));
+      try {
+        scheduler.schedule(() -> execute(task), delay.toMillis(), TimeUnit.MILLISECONDS);
+      } catch (RejectedExecutionException e) {
+        stats.rejected.increment();
+        task.future().completeExceptionally(e);
+      }
+    } else if (retryable) {
+      stats.exhausted.increment();
+      logger.debug("task '{}' exhausted after {} attempts", task.name(), task.executions());
+      notifyListener(
+          listener::onExhausted,
+          new TaskEvent(
+              task.name(), task.executions(), policy.maxRetries(), null, attemptDuration, failure));
+      task.future()
+          .completeExceptionally(
+              new RetryExhaustedException(task.name(), task.executions(), failure));
+    } else {
+      stats.aborted.increment();
+      logger.debug("task '{}' aborted: {}", task.name(), failure.toString());
+      notifyListener(
+          listener::onAbort,
+          new TaskEvent(
+              task.name(), task.executions(), policy.maxRetries(), null, attemptDuration, failure));
+      task.future().completeExceptionally(failure);
+    }
+  }
+
+  private void notifyListener(Consumer<TaskEvent> callback, TaskEvent event) {
+    try {
+      callback.accept(event);
+    } catch (RuntimeException e) {
+      logger.warn("retry listener threw for task '{}'", event.taskName(), e);
+    }
+  }
+
+  private static Duration elapsed(long startNanos) {
+    return Duration.ofNanos(System.nanoTime() - startNanos);
+  }
+}
