@@ -1,6 +1,11 @@
 .idea/
 target/
 
+# Eclipse / JDT LS
+.classpath
+.project
+.settings/
+
 ### Java template
 # Compiled class file
 *.class
