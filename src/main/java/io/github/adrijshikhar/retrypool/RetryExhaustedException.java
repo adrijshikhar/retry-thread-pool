@@ -5,6 +5,7 @@ package io.github.adrijshikhar.retrypool;
  * still failed. The {@linkplain #getCause() cause} is the last failure.
  */
 public final class RetryExhaustedException extends RuntimeException {
+  private static final long serialVersionUID = 1L;
   private final String taskName;
   private final int attempts;
 

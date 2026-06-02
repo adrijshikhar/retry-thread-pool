@@ -5,6 +5,8 @@ package io.github.adrijshikhar.retrypool;
  * Retryable under the default policy.
  */
 public final class TaskTimeoutException extends RuntimeException {
+  private static final long serialVersionUID = 1L;
+
   public TaskTimeoutException(String message) {
     super(message);
   }
