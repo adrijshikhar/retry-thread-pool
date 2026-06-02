@@ -57,4 +57,33 @@ class RetryPolicyTest {
         IllegalArgumentException.class,
         () -> RetryPolicy.builder().attemptTimeout(Duration.ZERO).build());
   }
+
+  @Test
+  void abortOnMatchesSubclasses() {
+    RetryPolicy p = RetryPolicy.builder().abortOn(java.io.IOException.class).build();
+    assertEquals(ABORT, p.decide(new java.io.FileNotFoundException()));
+  }
+
+  @Test
+  void abortOnSuperclassWinsOverRetryOnSubclass() {
+    RetryPolicy p =
+        RetryPolicy.builder()
+            .retryOn(java.io.FileNotFoundException.class)
+            .abortOn(java.io.IOException.class)
+            .build();
+    assertEquals(ABORT, p.decide(new java.io.FileNotFoundException()));
+  }
+
+  @Test
+  void directThrowableSubclassAbortsByDefault() {
+    class CustomThrowable extends Throwable {}
+    assertEquals(ABORT, RetryPolicy.ofDefaults().decide(new CustomThrowable()));
+  }
+
+  @Test
+  void sameClassInRetryOnAndAbortOnIsRejected() {
+    var b =
+        RetryPolicy.builder().retryOn(java.io.IOException.class).abortOn(java.io.IOException.class);
+    assertThrows(IllegalArgumentException.class, b::build);
+  }
 }

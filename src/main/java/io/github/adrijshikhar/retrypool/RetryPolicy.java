@@ -13,6 +13,9 @@ import java.util.Set;
  * <p>Failure classification precedence: {@link Error} and {@link InterruptedException} always
  * abort; then {@code abortOn} matches abort; then {@code retryOn} matches retry (when {@code
  * retryOn} is unset, any {@link Exception} is retryable); anything else aborts.
+ *
+ * <p>Direct {@link Throwable} subclasses that are neither {@link Error} nor {@link Exception} abort
+ * by default.
  */
 public final class RetryPolicy {
 
@@ -50,6 +53,7 @@ public final class RetryPolicy {
     return maxRetries;
   }
 
+  /** Backoff strategy used to compute the delay before each retry. */
   public Backoff backoff() {
     return backoff;
   }
@@ -103,6 +107,10 @@ public final class RetryPolicy {
       return this;
     }
 
+    /**
+     * Types that abort the retry loop. {@link Error} and {@link InterruptedException} always abort
+     * regardless of this set, and {@code abortOn} wins over {@code retryOn}.
+     */
     @SafeVarargs
     public final Builder abortOn(Class<? extends Throwable>... types) {
       for (Class<? extends Throwable> t : types) {
@@ -123,6 +131,11 @@ public final class RetryPolicy {
       }
       if (attemptTimeout != null && (attemptTimeout.isNegative() || attemptTimeout.isZero())) {
         throw new IllegalArgumentException("attemptTimeout must be > 0, was " + attemptTimeout);
+      }
+      Set<Class<? extends Throwable>> overlap = new LinkedHashSet<>(retryOn);
+      overlap.retainAll(abortOn);
+      if (!overlap.isEmpty()) {
+        throw new IllegalArgumentException("types present in both retryOn and abortOn: " + overlap);
       }
       return new RetryPolicy(this);
     }
