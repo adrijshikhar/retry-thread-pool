@@ -59,16 +59,36 @@ public final class RetryExecutor implements AutoCloseable {
     this.coordinator = new RetryCoordinator(workExecutor, scheduler, listener, stats);
   }
 
+  /**
+   * Creates a new builder for a {@link RetryExecutor}.
+   *
+   * @return a fresh builder with default policy and a no-op listener
+   */
   public static Builder builder() {
     return new Builder();
   }
 
-  /** Submits a task under the executor's default retry policy. */
+  /**
+   * Submits a task under the executor's default retry policy.
+   *
+   * @param <T> the task's result type
+   * @param taskName a human-readable label for the task (used in events and logs)
+   * @param task the work to run, retried on retryable failures
+   * @return a future completed with the result, or failed once retries are exhausted or aborted
+   */
   public <T> CompletableFuture<T> submit(String taskName, Callable<T> task) {
     return submit(taskName, task, defaultPolicy);
   }
 
-  /** Submits a task with a per-task policy override. */
+  /**
+   * Submits a task with a per-task policy override.
+   *
+   * @param <T> the task's result type
+   * @param taskName a human-readable label for the task (used in events and logs)
+   * @param task the work to run, retried on retryable failures
+   * @param policy the policy governing this task's retries, overriding the executor default
+   * @return a future completed with the result, or failed once retries are exhausted or aborted
+   */
   public <T> CompletableFuture<T> submit(String taskName, Callable<T> task, RetryPolicy policy) {
     Objects.requireNonNull(taskName, "taskName");
     Objects.requireNonNull(task, "task");
@@ -100,6 +120,10 @@ public final class RetryExecutor implements AutoCloseable {
   /**
    * Submits every entry of {@code tasks} under the default policy. Returned map iterates in the
    * same order as the input map.
+   *
+   * @param <T> the tasks' shared result type
+   * @param tasks a map of task name to work; each entry is submitted under the default policy
+   * @return an unmodifiable map of task name to its result future, in input iteration order
    */
   public <T> Map<String, CompletableFuture<T>> submitAll(Map<String, Callable<T>> tasks) {
     Objects.requireNonNull(tasks, "tasks");
@@ -108,7 +132,11 @@ public final class RetryExecutor implements AutoCloseable {
     return java.util.Collections.unmodifiableMap(futures);
   }
 
-  /** Point-in-time snapshot of this executor's counters. */
+  /**
+   * Point-in-time snapshot of this executor's counters.
+   *
+   * @return an immutable snapshot of the current counters
+   */
   public RetryExecutorStats stats() {
     int queued = workExecutor instanceof ThreadPoolExecutor tpe ? tpe.getQueue().size() : -1;
     return stats.snapshot(activeTasks.get(), queued);
@@ -163,22 +191,44 @@ public final class RetryExecutor implements AutoCloseable {
 
     private Builder() {}
 
-    /** Work pool to run attempts on. When unset, an internal fixed pool is created and owned. */
+    /**
+     * Work pool to run attempts on. When unset, an internal fixed pool is created and owned.
+     *
+     * @param executor the work pool to run attempts on; not shut down by this class
+     * @return this builder
+     */
     public Builder executor(ExecutorService executor) {
       this.executor = Objects.requireNonNull(executor, "executor");
       return this;
     }
 
+    /**
+     * Sets the default retry policy applied to tasks submitted without a per-task override.
+     *
+     * @param retryPolicy the default policy
+     * @return this builder
+     */
     public Builder retryPolicy(RetryPolicy retryPolicy) {
       this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
       return this;
     }
 
+    /**
+     * Sets the listener notified of task lifecycle events.
+     *
+     * @param listener the lifecycle listener
+     * @return this builder
+     */
     public Builder listener(RetryListener listener) {
       this.listener = Objects.requireNonNull(listener, "listener");
       return this;
     }
 
+    /**
+     * Builds the configured {@link RetryExecutor}.
+     *
+     * @return a new executor
+     */
     public RetryExecutor build() {
       int poolId = POOL_SEQ.incrementAndGet();
       boolean owns = executor == null;

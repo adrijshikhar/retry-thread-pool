@@ -16,16 +16,27 @@ public interface Backoff {
   /**
    * Delay before retry number {@code attempt} (1-based).
    *
+   * @param attempt the 1-based retry number ({@code 1} is the delay before the first retry)
+   * @return the delay to wait before this retry
    * @throws IllegalArgumentException if {@code attempt < 1}
    */
   Duration delayFor(int attempt);
 
-  /** No delay between retries. */
+  /**
+   * No delay between retries.
+   *
+   * @return a backoff that always returns {@link Duration#ZERO}
+   */
   static Backoff none() {
     return attempt -> Duration.ZERO;
   }
 
-  /** Same delay before every retry. */
+  /**
+   * Same delay before every retry.
+   *
+   * @param delay the fixed delay to wait before each retry; must be non-negative
+   * @return a backoff that always returns {@code delay}
+   */
   static Backoff fixed(Duration delay) {
     Objects.requireNonNull(delay, "delay");
     if (delay.isNegative()) {
@@ -34,7 +45,13 @@ public interface Backoff {
     return attempt -> delay;
   }
 
-  /** Delay doubles each retry, starting at {@code initial}, capped at {@code max}. */
+  /**
+   * Delay doubles each retry, starting at {@code initial}, capped at {@code max}.
+   *
+   * @param initial the delay before the first retry; must be at least 1ms
+   * @param max the upper bound the delay is capped at; must be {@code >= initial}
+   * @return an exponential backoff bounded by {@code max}
+   */
   static Backoff exponential(Duration initial, Duration max) {
     validateExponential(initial, max);
     return attempt -> exponentialDelay(initial, max, attempt);
@@ -43,6 +60,11 @@ public interface Backoff {
   /**
    * Exponential backoff with full jitter: a uniformly random delay in {@code [0, exponential
    * delay]}. Spreads out retry storms from many tasks failing at once.
+   *
+   * @param initial the base delay the exponential ceiling starts from; must be at least 1ms
+   * @param max the upper bound the exponential ceiling is capped at; must be {@code >= initial}
+   * @return an exponential backoff that returns a uniformly random delay up to the capped
+   *     exponential delay
    */
   static Backoff exponentialWithJitter(Duration initial, Duration max) {
     validateExponential(initial, max);

@@ -39,26 +39,47 @@ public final class RetryPolicy {
     this.attemptTimeout = b.attemptTimeout;
   }
 
-  /** 3 retries, exponential backoff 100ms doubling to a 5s cap, retry any Exception, no timeout. */
+  /**
+   * 3 retries, exponential backoff 100ms doubling to a 5s cap, retry any Exception, no timeout.
+   *
+   * @return the default policy
+   */
   public static RetryPolicy ofDefaults() {
     return builder().build();
   }
 
+  /**
+   * Creates a new policy builder.
+   *
+   * @return a fresh builder seeded with the default values
+   */
   public static Builder builder() {
     return new Builder();
   }
 
-  /** Maximum number of retries after the initial attempt. */
+  /**
+   * Maximum number of retries after the initial attempt.
+   *
+   * @return the retry budget
+   */
   public int maxRetries() {
     return maxRetries;
   }
 
-  /** Backoff strategy used to compute the delay before each retry. */
+  /**
+   * Backoff strategy used to compute the delay before each retry.
+   *
+   * @return the backoff strategy
+   */
   public Backoff backoff() {
     return backoff;
   }
 
-  /** Per-attempt timeout; empty means attempts may run indefinitely. */
+  /**
+   * Per-attempt timeout; empty means attempts may run indefinitely.
+   *
+   * @return the per-attempt timeout, or empty if unbounded
+   */
   public Optional<Duration> attemptTimeout() {
     return Optional.ofNullable(attemptTimeout);
   }
@@ -89,16 +110,35 @@ public final class RetryPolicy {
 
     private Builder() {}
 
+    /**
+     * Maximum number of retries after the initial attempt.
+     *
+     * @param maxRetries the retry budget; must be {@code >= 0}
+     * @return this builder
+     */
     public Builder maxRetries(int maxRetries) {
       this.maxRetries = maxRetries;
       return this;
     }
 
+    /**
+     * Backoff strategy used to compute the delay before each retry.
+     *
+     * @param backoff the backoff strategy
+     * @return this builder
+     */
     public Builder backoff(Backoff backoff) {
       this.backoff = backoff;
       return this;
     }
 
+    /**
+     * Types that are retryable. When unset, any {@link Exception} is retryable; {@code abortOn}
+     * still wins over {@code retryOn}.
+     *
+     * @param types the retryable throwable types (matched by {@code isInstance})
+     * @return this builder
+     */
     @SafeVarargs
     public final Builder retryOn(Class<? extends Throwable>... types) {
       for (Class<? extends Throwable> t : types) {
@@ -110,6 +150,9 @@ public final class RetryPolicy {
     /**
      * Types that abort the retry loop. {@link Error} and {@link InterruptedException} always abort
      * regardless of this set, and {@code abortOn} wins over {@code retryOn}.
+     *
+     * @param types the throwable types that abort retries (matched by {@code isInstance})
+     * @return this builder
      */
     @SafeVarargs
     public final Builder abortOn(Class<? extends Throwable>... types) {
@@ -119,11 +162,24 @@ public final class RetryPolicy {
       return this;
     }
 
+    /**
+     * Per-attempt timeout. A null or unset value means attempts may run indefinitely.
+     *
+     * @param attemptTimeout the per-attempt timeout; must be {@code > 0} when set
+     * @return this builder
+     */
     public Builder attemptTimeout(Duration attemptTimeout) {
       this.attemptTimeout = attemptTimeout;
       return this;
     }
 
+    /**
+     * Validates and builds the policy.
+     *
+     * @return a new immutable {@link RetryPolicy}
+     * @throws IllegalArgumentException if {@code maxRetries < 0}, {@code attemptTimeout <= 0}, or a
+     *     type appears in both {@code retryOn} and {@code abortOn}
+     */
     public RetryPolicy build() {
       Objects.requireNonNull(backoff, "backoff");
       if (maxRetries < 0) {
