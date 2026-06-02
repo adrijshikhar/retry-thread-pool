@@ -249,4 +249,58 @@ class RetryExecutorTest {
     assertEquals(0, s.activeTasks());
     assertEquals(-1, s.queuedTasks()); // DirectExecutorService is not a ThreadPoolExecutor
   }
+
+  // --- rejection + lifecycle ---
+
+  @Test
+  void workPoolRejectionFailsFutureAndCounts() {
+    var ex = executor(retries(3));
+    work.rejectNext = true;
+    var f = ex.submit("t", () -> "never");
+    var thrown = assertThrows(ExecutionException.class, f::get);
+    assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, thrown.getCause());
+    assertEquals(1, ex.stats().rejected());
+  }
+
+  @Test
+  void submitAfterShutdownIsRejected() {
+    var ex = executor(retries(1));
+    ex.shutdown();
+    assertThrows(
+        java.util.concurrent.RejectedExecutionException.class, () -> ex.submit("t", () -> "x"));
+  }
+
+  @Test
+  void shutdownLetsScheduledRetryFinish() throws Exception {
+    var ex = executor(retries(2));
+    AtomicInteger calls = new AtomicInteger();
+    var f =
+        ex.submit(
+            "t",
+            () -> {
+              if (calls.incrementAndGet() < 2) throw new RuntimeException("flaky");
+              return "ok";
+            });
+    ex.shutdown(); // retry already scheduled — must still run
+    scheduler.runNext();
+    assertEquals("ok", f.get());
+  }
+
+  @Test
+  void closeShutsDownOwnedResources() {
+    var ownedWork = new DirectExecutorService();
+    var ownedScheduler = new ManualScheduler();
+    var ex = new RetryExecutor(ownedWork, ownedScheduler, retries(1), new RetryListener() {}, true);
+    ex.close();
+    assertTrue(ownedWork.isShutdown());
+    assertTrue(ownedScheduler.isShutdown());
+  }
+
+  @Test
+  void closeDoesNotShutDownUserSuppliedExecutor() {
+    var ex = executor(retries(1)); // ownsWorkExecutor=false
+    ex.close();
+    assertFalse(work.isShutdown());
+    assertTrue(scheduler.isShutdown()); // scheduler always owned
+  }
 }
