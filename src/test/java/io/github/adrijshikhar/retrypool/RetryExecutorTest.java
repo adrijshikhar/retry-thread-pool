@@ -342,4 +342,68 @@ class RetryExecutorTest {
     assertEquals(java.util.List.of("retry:t:attempt=1:delay=PT0.05S"), listener.events);
     assertTrue(f.isCancelled());
   }
+
+  // --- per-attempt timeout ---
+
+  @Test
+  void watchdogIsScheduledWithAttemptTimeoutAndCancelledOnSuccess() {
+    RetryPolicy p =
+        RetryPolicy.builder()
+            .maxRetries(1)
+            .backoff(Backoff.none())
+            .attemptTimeout(Duration.ofSeconds(2))
+            .build();
+    var ex = executor(p);
+    ex.submit("t", () -> "ok");
+    // Attempt ran inline and succeeded; watchdog was scheduled then cancelled.
+    assertEquals(1, scheduler.pendingCount());
+    assertEquals(Duration.ofSeconds(2), scheduler.lastDelay);
+    assertTrue(scheduler.queue.peekFirst().future().isCancelled());
+  }
+
+  @Test
+  void firedWatchdogRecordsTimeoutAndSchedulesRetry() throws Exception {
+    RetryPolicy p =
+        RetryPolicy.builder()
+            .maxRetries(1)
+            .backoff(Backoff.fixed(Duration.ofMillis(10)))
+            .attemptTimeout(Duration.ofSeconds(2))
+            .build();
+    var ex = executor(p);
+    AtomicInteger calls = new AtomicInteger();
+    work.swallowNext = true; // first attempt hangs
+    var f =
+        ex.submit(
+            "t",
+            () -> {
+              calls.incrementAndGet();
+              return "ok";
+            });
+
+    assertEquals(1, scheduler.pendingCount()); // watchdog pending
+    scheduler.runNext(); // fire watchdog → timeout → retry scheduled
+    assertEquals(1, ex.stats().timedOut());
+    assertEquals(1, scheduler.pendingCount()); // the retry
+    assertEquals(Duration.ofMillis(10), scheduler.lastDelay);
+    scheduler.runNext(); // run retry — succeeds inline
+    assertEquals("ok", f.get());
+    assertEquals(1, calls.get());
+  }
+
+  @Test
+  void timeoutExhaustsAfterMaxRetries() {
+    RetryPolicy p =
+        RetryPolicy.builder()
+            .maxRetries(0)
+            .backoff(Backoff.none())
+            .attemptTimeout(Duration.ofSeconds(1))
+            .build();
+    var ex = executor(p);
+    work.swallowNext = true;
+    var f = ex.submit("t", () -> "never");
+    scheduler.runNext(); // watchdog → timeout, no budget → exhausted
+    var thrown = assertThrows(ExecutionException.class, f::get);
+    var cause = assertInstanceOf(RetryExhaustedException.class, thrown.getCause());
+    assertInstanceOf(TaskTimeoutException.class, cause.getCause());
+  }
 }

@@ -41,32 +41,37 @@ final class RetryCoordinator {
       return;
     }
     AtomicBoolean settled = new AtomicBoolean();
+    // Count the execution on the dispatching thread, before submit, so timeout accounting on the
+    // scheduler thread always observes the correct attempt number even if the work thread has not
+    // started running the attempt yet.
+    task.markExecutionStarted();
+    // Arm the watchdog before submitting the attempt so there is never a window in which a running
+    // attempt has no timeout guard. The watchdog cancels via task.cancelCurrentAttempt(), which
+    // reads the attempt future set just below, so it works regardless of scheduling order.
+    task.policy().attemptTimeout().ifPresent(timeout -> scheduleWatchdog(task, settled, timeout));
     Future<?> attempt;
     try {
       attempt = workExecutor.submit(() -> runAttempt(task, settled));
     } catch (RejectedExecutionException e) {
+      task.cancelWatchdog();
       stats.rejected.increment();
       task.future().completeExceptionally(e);
       return;
     }
     task.setCurrentAttempt(attempt);
     if (task.future().isCancelled()) {
+      task.cancelWatchdog();
       attempt.cancel(true);
-      return;
     }
-    task.policy()
-        .attemptTimeout()
-        .ifPresent(timeout -> scheduleWatchdog(task, settled, attempt, timeout));
   }
 
-  private <T> void scheduleWatchdog(
-      RetryTask<T> task, AtomicBoolean settled, Future<?> attempt, Duration timeout) {
+  private <T> void scheduleWatchdog(RetryTask<T> task, AtomicBoolean settled, Duration timeout) {
     ScheduledFuture<?> watchdog =
         scheduler.schedule(
             () -> {
               if (settled.compareAndSet(false, true)) {
                 int executionsSoFar = task.executions(); // read BEFORE cancel for accurate message
-                attempt.cancel(true);
+                task.cancelCurrentAttempt();
                 stats.timedOut.increment();
                 logger.debug(
                     "task '{}' attempt {} timed out after {}",
@@ -95,7 +100,6 @@ final class RetryCoordinator {
   }
 
   private <T> void runAttempt(RetryTask<T> task, AtomicBoolean settled) {
-    task.markExecutionStarted();
     long startNanos = System.nanoTime();
     try {
       T result = task.callable().call();

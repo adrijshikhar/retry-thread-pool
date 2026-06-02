@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 final class DirectExecutorService extends AbstractExecutorService {
   private boolean shutdown;
   boolean rejectNext;
+  boolean swallowNext;
 
   @Override
   public void execute(Runnable command) {
@@ -18,6 +19,10 @@ final class DirectExecutorService extends AbstractExecutorService {
     if (rejectNext) {
       rejectNext = false;
       throw new RejectedExecutionException("rejected by test");
+    }
+    if (swallowNext) {
+      swallowNext = false;
+      return; // simulate an attempt that never finishes
     }
     command.run();
   }
