@@ -139,4 +139,114 @@ class RetryExecutorTest {
     assertThrows(NullPointerException.class, () -> ex.submit("t", null));
     assertThrows(NullPointerException.class, () -> ex.submit("t", () -> "x", null));
   }
+
+  // --- listener + stats ---
+
+  static final class RecordingListener implements RetryListener {
+    final java.util.List<String> events = new java.util.ArrayList<>();
+
+    @Override
+    public void onRetry(TaskEvent e) {
+      events.add("retry:" + e.taskName() + ":attempt=" + e.attempt() + ":delay=" + e.nextDelay());
+    }
+
+    @Override
+    public void onSuccess(TaskEvent e) {
+      events.add("success:" + e.taskName() + ":attempt=" + e.attempt());
+    }
+
+    @Override
+    public void onExhausted(TaskEvent e) {
+      events.add("exhausted:" + e.taskName() + ":attempt=" + e.attempt());
+    }
+
+    @Override
+    public void onAbort(TaskEvent e) {
+      events.add("abort:" + e.taskName());
+    }
+  }
+
+  @Test
+  void listenerSeesRetryThenSuccess() throws Exception {
+    var listener = new RecordingListener();
+    var ex = new RetryExecutor(work, scheduler, retries(3), listener, false);
+    AtomicInteger calls = new AtomicInteger();
+    var f =
+        ex.submit(
+            "t",
+            () -> {
+              if (calls.incrementAndGet() < 2) throw new RuntimeException("flaky");
+              return "ok";
+            });
+    scheduler.runNext();
+    f.get();
+    assertEquals(
+        java.util.List.of("retry:t:attempt=1:delay=PT0.05S", "success:t:attempt=2"),
+        listener.events);
+  }
+
+  @Test
+  void listenerSeesExhaustedAndAbort() {
+    var listener = new RecordingListener();
+    var ex = new RetryExecutor(work, scheduler, retries(1), listener, false);
+    ex.submit(
+        "dies",
+        () -> {
+          throw new RuntimeException("always");
+        });
+    scheduler.runNext();
+    var abortPolicy =
+        RetryPolicy.builder().maxRetries(3).abortOn(IllegalStateException.class).build();
+    ex.submit(
+        "aborts",
+        () -> {
+          throw new IllegalStateException("no");
+        },
+        abortPolicy);
+    assertEquals(
+        java.util.List.of(
+            "retry:dies:attempt=1:delay=PT0.05S", "exhausted:dies:attempt=2", "abort:aborts"),
+        listener.events);
+  }
+
+  @Test
+  void throwingListenerDoesNotBreakTask() throws Exception {
+    RetryListener bad =
+        new RetryListener() {
+          @Override
+          public void onSuccess(TaskEvent e) {
+            throw new RuntimeException("listener bug");
+          }
+        };
+    var ex = new RetryExecutor(work, scheduler, retries(1), bad, false);
+    assertEquals("ok", ex.submit("t", () -> "ok").get());
+  }
+
+  @Test
+  void statsCountTerminalOutcomes() throws Exception {
+    var ex = executor(retries(1));
+    ex.submit("ok", () -> "fine").get();
+    ex.submit(
+        "dies",
+        () -> {
+          throw new RuntimeException("x");
+        });
+    scheduler.runNext(); // retry 1 → exhausted
+    var abortPolicy = RetryPolicy.builder().abortOn(IllegalStateException.class).build();
+    ex.submit(
+        "aborts",
+        () -> {
+          throw new IllegalStateException();
+        },
+        abortPolicy);
+
+    RetryExecutorStats s = ex.stats();
+    assertEquals(3, s.submitted());
+    assertEquals(1, s.succeeded());
+    assertEquals(1, s.exhausted());
+    assertEquals(1, s.aborted());
+    assertEquals(1, s.retriesScheduled());
+    assertEquals(0, s.activeTasks());
+    assertEquals(-1, s.queuedTasks()); // DirectExecutorService is not a ThreadPoolExecutor
+  }
 }
