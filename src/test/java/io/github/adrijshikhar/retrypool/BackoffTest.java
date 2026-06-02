@@ -58,4 +58,18 @@ class BackoffTest {
         IllegalArgumentException.class,
         () -> Backoff.exponential(Duration.ofSeconds(2), Duration.ofSeconds(1)));
   }
+
+  @Test
+  void subMillisecondInitialIsRejected() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Backoff.exponential(Duration.ofNanos(500), Duration.ofSeconds(1)));
+  }
+
+  @Test
+  void exponentialRejectsAttemptBelowOne() {
+    Backoff b = Backoff.exponential(Duration.ofMillis(100), Duration.ofSeconds(5));
+    assertThrows(IllegalArgumentException.class, () -> b.delayFor(0));
+    assertThrows(IllegalArgumentException.class, () -> b.delayFor(-1));
+  }
 }

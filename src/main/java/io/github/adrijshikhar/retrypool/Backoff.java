@@ -8,11 +8,16 @@ import java.util.concurrent.ThreadLocalRandom;
  * Strategy producing the delay before a given retry.
  *
  * <p>{@code attempt} is 1-based: {@code delayFor(1)} is the delay before the first retry.
+ * Implementations may reject {@code attempt < 1} with an {@link IllegalArgumentException}.
  */
 @FunctionalInterface
 public interface Backoff {
 
-  /** Delay before retry number {@code attempt} (1-based). */
+  /**
+   * Delay before retry number {@code attempt} (1-based).
+   *
+   * @throws IllegalArgumentException if {@code attempt < 1}
+   */
   Duration delayFor(int attempt);
 
   /** No delay between retries. */
@@ -43,15 +48,16 @@ public interface Backoff {
     validateExponential(initial, max);
     return attempt -> {
       long capped = exponentialDelay(initial, max, attempt).toMillis();
-      return Duration.ofMillis(ThreadLocalRandom.current().nextLong(capped + 1));
+      long bound = capped == Long.MAX_VALUE ? Long.MAX_VALUE : capped + 1;
+      return Duration.ofMillis(ThreadLocalRandom.current().nextLong(bound));
     };
   }
 
   private static void validateExponential(Duration initial, Duration max) {
     Objects.requireNonNull(initial, "initial");
     Objects.requireNonNull(max, "max");
-    if (initial.isNegative() || initial.isZero()) {
-      throw new IllegalArgumentException("initial must be > 0, was " + initial);
+    if (initial.toMillis() <= 0) {
+      throw new IllegalArgumentException("initial must be >= 1ms, was " + initial);
     }
     if (max.compareTo(initial) < 0) {
       throw new IllegalArgumentException("max (" + max + ") must be >= initial (" + initial + ")");
@@ -59,6 +65,9 @@ public interface Backoff {
   }
 
   private static Duration exponentialDelay(Duration initial, Duration max, int attempt) {
+    if (attempt < 1) {
+      throw new IllegalArgumentException("attempt must be >= 1, was " + attempt);
+    }
     int shift = Math.min(attempt - 1, 62);
     long delayMillis;
     try {
