@@ -41,7 +41,7 @@ final class RetryTask<T> {
     return future;
   }
 
-  /** Executions performed so far (incremented at attempt start). */
+  /** Executions dispatched so far (incremented when an attempt is dispatched, before it runs). */
   int executions() {
     return executions;
   }

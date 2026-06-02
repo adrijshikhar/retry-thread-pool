@@ -45,24 +45,32 @@ final class RetryCoordinator {
     // scheduler thread always observes the correct attempt number even if the work thread has not
     // started running the attempt yet.
     task.markExecutionStarted();
-    // Arm the watchdog before submitting the attempt so there is never a window in which a running
-    // attempt has no timeout guard. The watchdog cancels via task.cancelCurrentAttempt(), which
-    // reads the attempt future set just below, so it works regardless of scheduling order.
-    task.policy().attemptTimeout().ifPresent(timeout -> scheduleWatchdog(task, settled, timeout));
     Future<?> attempt;
     try {
       attempt = workExecutor.submit(() -> runAttempt(task, settled));
     } catch (RejectedExecutionException e) {
-      task.cancelWatchdog();
       stats.rejected.increment();
       task.future().completeExceptionally(e);
       return;
     }
+    // Publish the attempt before arming the watchdog so the watchdog's cancelCurrentAttempt()
+    // always sees the live attempt future.
     task.setCurrentAttempt(attempt);
     if (task.future().isCancelled()) {
-      task.cancelWatchdog();
       attempt.cancel(true);
+      return;
     }
+    task.policy()
+        .attemptTimeout()
+        .ifPresent(
+            timeout -> {
+              scheduleWatchdog(task, settled, timeout);
+              // If the attempt already settled (inline or very fast executor) it could not cancel
+              // a watchdog that did not exist yet — cancel it here instead of leaking it.
+              if (settled.get()) {
+                task.cancelWatchdog();
+              }
+            });
   }
 
   private <T> void scheduleWatchdog(RetryTask<T> task, AtomicBoolean settled, Duration timeout) {
@@ -129,7 +137,7 @@ final class RetryCoordinator {
   }
 
   private <T> void handleFailure(RetryTask<T> task, Throwable failure, Duration attemptDuration) {
-    if (task.future().isCancelled()) {
+    if (task.future().isDone()) {
       return;
     }
     RetryPolicy policy = task.policy();
