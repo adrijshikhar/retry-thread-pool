@@ -226,6 +226,8 @@ class RetryExecutorTest {
   void statsCountTerminalOutcomes() throws Exception {
     var ex = executor(retries(1));
     ex.submit("ok", () -> "fine").get();
+    // DirectExecutorService runs inline — futures are settled when runNext() returns; no get()
+    // needed
     ex.submit(
         "dies",
         () -> {
@@ -260,6 +262,7 @@ class RetryExecutorTest {
     var thrown = assertThrows(ExecutionException.class, f::get);
     assertInstanceOf(java.util.concurrent.RejectedExecutionException.class, thrown.getCause());
     assertEquals(1, ex.stats().rejected());
+    assertEquals(1, ex.stats().submitted());
   }
 
   @Test
@@ -337,5 +340,6 @@ class RetryExecutorTest {
     f.cancel(true);
     scheduler.runNext();
     assertEquals(java.util.List.of("retry:t:attempt=1:delay=PT0.05S"), listener.events);
+    assertTrue(f.isCancelled());
   }
 }
