@@ -88,18 +88,22 @@ class RetryExecutorIntegrationTest {
   void closeDrainsInFlightWork() throws Exception {
     RetryPolicy policy = RetryPolicy.builder().maxRetries(0).backoff(Backoff.none()).build();
     RetryExecutor executor = RetryExecutor.builder().retryPolicy(policy).build();
-    CountDownLatch started = new CountDownLatch(1);
-    CompletableFuture<String> f =
-        executor.submit(
-            "slow",
-            () -> {
-              started.countDown();
-              Thread.sleep(300);
-              return "done";
-            });
-    assertTrue(started.await(5, TimeUnit.SECONDS));
-    executor.close(); // must block until the task completes
-    assertEquals("done", f.getNow("not-done"));
+    try {
+      CountDownLatch started = new CountDownLatch(1);
+      CompletableFuture<String> f =
+          executor.submit(
+              "slow",
+              () -> {
+                started.countDown();
+                Thread.sleep(300);
+                return "done";
+              });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+      executor.close(); // must block until the task completes
+      assertEquals("done", f.getNow("not-done"));
+    } finally {
+      executor.close(); // idempotent — guarantees thread teardown on assertion failure
+    }
   }
 
   @Test
