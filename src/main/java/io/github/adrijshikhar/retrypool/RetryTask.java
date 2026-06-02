@@ -6,15 +6,16 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 
 /**
- * Per-task mutable state. The executions counter is only touched from attempt-handling code, which
- * runs for one attempt at a time per task.
+ * Per-task mutable state. The executions counter is written single-threaded (one attempt at a time
+ * per task), but reads cross threads — the watchdog reads it from the scheduler thread — so it is
+ * declared volatile to establish the necessary happens-before visibility.
  */
 final class RetryTask<T> {
   private final String name;
   private final Callable<T> callable;
   private final RetryPolicy policy;
   private final CompletableFuture<T> future = new CompletableFuture<>();
-  private int executions;
+  private volatile int executions;
   private volatile Future<?> currentAttempt;
   private volatile ScheduledFuture<?> watchdog;
 

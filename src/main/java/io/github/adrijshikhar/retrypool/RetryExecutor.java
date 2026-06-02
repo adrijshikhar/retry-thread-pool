@@ -43,6 +43,7 @@ public final class RetryExecutor implements AutoCloseable {
   private final RetryCoordinator coordinator;
   private final AtomicInteger activeTasks = new AtomicInteger();
   private final CompletableFuture<Void> terminated = new CompletableFuture<>();
+  private final Object lifecycleLock = new Object();
   private volatile boolean shutdown;
 
   RetryExecutor(
@@ -72,12 +73,14 @@ public final class RetryExecutor implements AutoCloseable {
     Objects.requireNonNull(taskName, "taskName");
     Objects.requireNonNull(task, "task");
     Objects.requireNonNull(policy, "policy");
-    if (shutdown) {
-      throw new RejectedExecutionException("RetryExecutor is shut down");
-    }
     RetryTask<T> retryTask = new RetryTask<>(taskName, task, policy);
-    stats.submitted.increment();
-    activeTasks.incrementAndGet();
+    synchronized (lifecycleLock) {
+      if (shutdown) {
+        throw new RejectedExecutionException("RetryExecutor is shut down");
+      }
+      stats.submitted.increment();
+      activeTasks.incrementAndGet();
+    }
     retryTask
         .future()
         .whenComplete(
@@ -115,13 +118,22 @@ public final class RetryExecutor implements AutoCloseable {
    * Stops accepting new tasks. In-flight attempts and already-scheduled retries run to completion.
    */
   public void shutdown() {
-    shutdown = true;
-    if (activeTasks.get() == 0) {
-      completeTermination();
+    synchronized (lifecycleLock) {
+      shutdown = true;
+      if (activeTasks.get() == 0) {
+        completeTermination();
+      }
     }
   }
 
-  /** {@link #shutdown()} then waits for all tasks to reach a terminal state. */
+  /**
+   * {@link #shutdown()} then waits for all tasks to reach a terminal state.
+   *
+   * <p>If interrupted while waiting, restores the interrupt flag and returns before termination
+   * completes.
+   *
+   * <p>Waits indefinitely; tasks with long backoff schedules delay termination accordingly.
+   */
   @Override
   public void close() {
     shutdown();

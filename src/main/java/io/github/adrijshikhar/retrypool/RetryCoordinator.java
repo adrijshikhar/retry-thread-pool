@@ -50,6 +50,10 @@ final class RetryCoordinator {
       return;
     }
     task.setCurrentAttempt(attempt);
+    if (task.future().isCancelled()) {
+      attempt.cancel(true);
+      return;
+    }
     task.policy()
         .attemptTimeout()
         .ifPresent(timeout -> scheduleWatchdog(task, settled, attempt, timeout));
@@ -61,23 +65,28 @@ final class RetryCoordinator {
         scheduler.schedule(
             () -> {
               if (settled.compareAndSet(false, true)) {
+                int executionsSoFar = task.executions(); // read BEFORE cancel for accurate message
                 attempt.cancel(true);
                 stats.timedOut.increment();
                 logger.debug(
                     "task '{}' attempt {} timed out after {}",
                     task.name(),
-                    task.executions(),
+                    executionsSoFar,
                     timeout);
-                handleFailure(
-                    task,
+                TaskTimeoutException failure =
                     new TaskTimeoutException(
                         "attempt "
-                            + task.executions()
+                            + executionsSoFar
                             + " of task '"
                             + task.name()
                             + "' timed out after "
-                            + timeout),
-                    timeout);
+                            + timeout);
+                try {
+                  workExecutor.submit(() -> handleFailure(task, failure, timeout));
+                } catch (RejectedExecutionException e) {
+                  stats.rejected.increment();
+                  task.future().completeExceptionally(e);
+                }
               }
             },
             timeout.toMillis(),
