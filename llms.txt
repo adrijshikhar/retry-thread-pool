@@ -5,7 +5,7 @@
 > stats snapshot — behind a plain CompletableFuture API. Zero runtime dependencies (logging via
 > the JDK System.Logger facade), no reflection.
 
-Maven coordinates: `io.github.adrijshikhar:retry-thread-pool:0.1.0`
+Maven coordinates: `io.github.adrijshikhar:retry-thread-pool:0.2.0`
 Java: 17+. License: Apache-2.0. Package: `io.github.adrijshikhar.retrypool`.
 
 ## Docs
