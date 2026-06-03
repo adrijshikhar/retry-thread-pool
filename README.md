@@ -3,10 +3,15 @@
 [![Build](https://github.com/adrijshikhar/retry-thread-pool/actions/workflows/build.yml/badge.svg)](https://github.com/adrijshikhar/retry-thread-pool/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.adrijshikhar/retry-thread-pool)](https://central.sonatype.com/artifact/io.github.adrijshikhar/retry-thread-pool)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![javadoc](https://javadoc.io/badge2/io.github.adrijshikhar/retry-thread-pool/javadoc.svg)](https://javadoc.io/doc/io.github.adrijshikhar/retry-thread-pool)
 
 A retrying task executor for Java 17+. Wrap any `ExecutorService` and get automatic retries
 with backoff, retry predicates, per-attempt timeouts, lifecycle listeners, and stats — behind
 a plain `CompletableFuture` API. No reflection, no polling, one dependency (`slf4j-api`).
+
+> **Using this with an AI coding agent?** See [docs/AI_USAGE.md](docs/AI_USAGE.md) for a dense,
+> copy-paste-ready API reference and recipes (every snippet is a passing test). Agents and tools
+> can also start from [llms.txt](llms.txt).
 
 ## Install
 
