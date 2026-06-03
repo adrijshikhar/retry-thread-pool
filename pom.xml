@@ -14,7 +14,6 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <slf4j.version>2.0.13</slf4j.version>
         <junit.version>5.10.2</junit.version>
         <awaitility.version>4.2.1</awaitility.version>
         <spotless-maven-plugin.version>2.43.0</spotless-maven-plugin.version>
@@ -43,12 +42,8 @@
         <developerConnection>scm:git:ssh://github.com:adrijshikhar/retry-thread-pool.git</developerConnection>
     </scm>
 
+    <!-- No runtime dependencies: logging uses the JDK System.Logger facade (java.lang.System.Logger). -->
     <dependencies>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>${slf4j.version}</version>
-        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -59,12 +54,6 @@
             <groupId>org.awaitility</groupId>
             <artifactId>awaitility</artifactId>
             <version>${awaitility.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-simple</artifactId>
-            <version>${slf4j.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

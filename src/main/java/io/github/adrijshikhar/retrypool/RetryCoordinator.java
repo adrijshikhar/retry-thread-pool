@@ -1,5 +1,7 @@
 package io.github.adrijshikhar.retrypool;
 
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -9,16 +11,19 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The retry engine: runs attempts on the work executor, classifies outcomes, schedules retries and
  * timeout watchdogs on the shared scheduler. The scheduler never runs user code — it only
  * re-submits to the work executor and fires timeout cancellations.
+ *
+ * <p>Logging uses the JDK's {@link System.Logger} facade so the library has no logging dependency;
+ * output is routed to whatever backend (SLF4J, Log4j, java.util.logging) the consuming application
+ * provides, or discarded if none. Parameterized messages use {@link java.text.MessageFormat} syntax
+ * ({@code {0}}), so literal single quotes are doubled ({@code ''}).
  */
 final class RetryCoordinator {
-  private static final Logger logger = LoggerFactory.getLogger(RetryCoordinator.class);
+  private static final Logger logger = System.getLogger(RetryCoordinator.class.getName());
 
   private final ExecutorService workExecutor;
   private final ScheduledExecutorService scheduler;
@@ -81,8 +86,9 @@ final class RetryCoordinator {
                 int executionsSoFar = task.executions(); // read BEFORE cancel for accurate message
                 task.cancelCurrentAttempt();
                 stats.timedOut.increment();
-                logger.debug(
-                    "task '{}' attempt {} timed out after {}",
+                logger.log(
+                    Level.DEBUG,
+                    "task ''{0}'' attempt {1} timed out after {2}",
                     task.name(),
                     executionsSoFar,
                     timeout);
@@ -119,7 +125,8 @@ final class RetryCoordinator {
         stats.totalExecutionMillis.add(duration.toMillis());
         stats.succeeded.increment();
         task.future().complete(result);
-        logger.debug("task '{}' succeeded on attempt {}", task.name(), task.executions());
+        logger.log(
+            Level.DEBUG, "task ''{0}'' succeeded on attempt {1}", task.name(), task.executions());
         notifyListener(
             listener::onSuccess,
             new TaskEvent(
@@ -150,8 +157,9 @@ final class RetryCoordinator {
       int retryNumber = retriesSoFar + 1;
       Duration delay = policy.backoff().delayFor(retryNumber);
       stats.retriesScheduled.increment();
-      logger.debug(
-          "task '{}' attempt {} failed ({}); retry {} of {} in {}",
+      logger.log(
+          Level.DEBUG,
+          "task ''{0}'' attempt {1} failed ({2}); retry {3} of {4} in {5}",
           task.name(),
           task.executions(),
           failure,
@@ -175,7 +183,8 @@ final class RetryCoordinator {
       }
     } else if (retryable) {
       stats.exhausted.increment();
-      logger.debug("task '{}' exhausted after {} attempts", task.name(), task.executions());
+      logger.log(
+          Level.DEBUG, "task ''{0}'' exhausted after {1} attempts", task.name(), task.executions());
       notifyListener(
           listener::onExhausted,
           new TaskEvent(
@@ -185,7 +194,7 @@ final class RetryCoordinator {
               new RetryExhaustedException(task.name(), task.executions(), failure));
     } else {
       stats.aborted.increment();
-      logger.debug("task '{}' aborted: {}", task.name(), failure.toString());
+      logger.log(Level.DEBUG, "task ''{0}'' aborted: {1}", task.name(), failure.toString());
       notifyListener(
           listener::onAbort,
           new TaskEvent(
@@ -198,7 +207,7 @@ final class RetryCoordinator {
     try {
       callback.accept(event);
     } catch (RuntimeException e) {
-      logger.warn("retry listener threw for task '{}'", event.taskName(), e);
+      logger.log(Level.WARNING, "retry listener threw for task '" + event.taskName() + "'", e);
     }
   }
 
