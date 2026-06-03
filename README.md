@@ -68,6 +68,10 @@ circuit breakers, rate limiters, bulkheads, or annotation-driven config, use
 retry-thread-pool when you want pool + retry semantics in one small, explicit API and
 nothing else.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## License
 
 [Apache-2.0](LICENSE)
