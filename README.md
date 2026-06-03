@@ -7,7 +7,8 @@
 
 A retrying task executor for Java 17+. Wrap any `ExecutorService` and get automatic retries
 with backoff, retry predicates, per-attempt timeouts, lifecycle listeners, and stats — behind
-a plain `CompletableFuture` API. No reflection, no polling, one dependency (`slf4j-api`).
+a plain `CompletableFuture` API. No reflection, no polling, zero runtime dependencies (logging
+via the JDK `System.Logger` facade).
 
 > **Using this with an AI coding agent?** See [docs/AI_USAGE.md](docs/AI_USAGE.md) for a dense,
 > copy-paste-ready API reference and recipes (every snippet is a passing test). Agents and tools

@@ -9,7 +9,7 @@ against the published API.
 
 A retrying task executor for Java 17+. Wrap any `ExecutorService`; submit named tasks; failed
 tasks are retried automatically per a `RetryPolicy`. Async API returning `CompletableFuture`.
-One runtime dependency (`slf4j-api`). No reflection.
+Zero runtime dependencies (logging via the JDK `System.Logger` facade). No reflection.
 
 ## Install
 
