@@ -1,0 +1,44 @@
+name: Bug report
+description: A retry, timeout, listener or lifecycle behaved unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, please use
+        [private vulnerability reporting](https://github.com/adrijshikhar/retry-thread-pool/security/advisories/new)
+        instead of this form.
+
+  - type: input
+    id: version
+    attributes:
+      label: retry-thread-pool version
+      placeholder: 0.2.0
+    validations:
+      required: true
+
+  - type: input
+    id: java
+    attributes:
+      label: Java version
+      description: Output of `java -version`
+      placeholder: Temurin 21.0.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead. Include the full stack trace.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A failing JUnit test is ideal. Include the `RetryPolicy` and the executor you wrap.
+      render: java
+    validations:
+      required: true

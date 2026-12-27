@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something retry-thread-pool should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This library does one thing: named task execution on a pool with retries. Circuit
+        breakers, rate limiters, bulkheads and annotation-driven config are deliberately out of
+        scope. resilience4j and failsafe cover those well.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you hitting?
+      description: The situation, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+    validations:
+      required: true
